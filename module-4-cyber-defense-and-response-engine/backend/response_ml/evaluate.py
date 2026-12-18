@@ -51,10 +51,13 @@ def load_local_model(model_dir: Path, input_hashes: dict):
     return model, meta
 
 
-def evaluate_model(source: Path, labels: Path, manifest: Path, model_dir: Path, output: Path) -> dict:
+def evaluate_model(
+    source: Path, labels: Path, manifest: Path, model_dir: Path, output: Path,
+    augmentation: tuple[Path, ...] = (),
+) -> dict:
     if output.exists():
         raise FileExistsError(f"Choose a new evaluation output directory: {output}")
-    study = load_study(source, labels, manifest)
+    study = load_study(source, labels, manifest, augmentation)
     model, meta = load_local_model(model_dir, study.hashes)
     cases = study.partitions["test"]
     x = feature_matrix([case.row for case in cases])
@@ -151,9 +154,10 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     for name in ("source", "labels", "split", "model-dir", "output-dir"):
         parser.add_argument(f"--{name}", type=Path, required=True)
+    parser.add_argument("--augmentation", type=Path, action="append", default=[], help="Use the same training CSVs in the same order.")
     args = parser.parse_args()
     try:
-        result = evaluate_model(args.source, args.labels, args.split, args.model_dir, args.output_dir)
+        result = evaluate_model(args.source, args.labels, args.split, args.model_dir, args.output_dir, tuple(args.augmentation))
         print(json.dumps({name: {metric: result["methods"][name][metric] for metric in AGGREGATES}
                           for name in METHOD_NAMES}, indent=2))
     except (ValueError, OSError, csv.Error) as error:

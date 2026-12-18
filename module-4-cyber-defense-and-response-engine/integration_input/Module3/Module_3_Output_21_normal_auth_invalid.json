@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS9021",
+  "timestamp": "2026-10-24T10:26:02+05:30",
+  "link_state": "UNTRUSTED",
+  "freshness_state": "FRESH",
+  "auth_state": "INVALID",
+  "integrity_state": "VALID",
+  "replay_detected": false,
+  "comm_decision": "SECURE_HOLD",
+  "link_evidence": [
+    "Synthetic communication state for normal auth invalid"
+  ]
+}

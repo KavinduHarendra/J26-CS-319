@@ -106,7 +106,9 @@ def render_report(report: dict, output: Path, model_metadata: Path) -> None:
         [report["method_names"][name], values["critical_rows"], values["critical_mismatches"],
          values["critical_monitoring_recommendations"]] for name, values in safe["critical"].items()
     ])
-    label_counts = table("Provisional targets across all 1,000 observations", ["Response", "Rows"],
+    partitions = report["partitions"]
+    total = sum(partitions.values())
+    label_counts = table(f"Provisional targets across all {total:,} observations", ["Response", "Rows"],
                          list(report["label_summary"]["provisional_labels"].items()))
     reasons = ", ".join(f"{key} ({value})" for key, value in safe["override_reasons"].items()) or "None"
     flags = report["label_summary"]["review_flags"]
@@ -173,8 +175,8 @@ All reference labels are draft-rubric suggestions with PENDING status. These sco
 <section id="inputs"><h2>Inputs and split</h2>
 {label_counts}
 <p>{flags['conflicting_evidence']} rows flag evidence conflict. {flags['low_evidence_confidence']} have low evidence confidence. {flags['critical_contextual_monitoring']} retain a critical contextual monitoring recommendation. These review flags may overlap. The draft labeled every row and {report['label_summary']['approved_responses']} rows have independently approved responses.</p>
-<p>The frozen split contains 560 training, 220 validation and 220 test observations. Scenario families, sessions and exact feature vectors are partition-exclusive. Ignoring confidence, {unseen_overlap['validation']} validation rows and {unseen_overlap['test']} test rows match an earlier partition.</p>
-<p>Validation macro F1 selected {parameters['n_estimators']} trees, depth {escape(str(parameters['max_depth']))}, minimum leaf size {parameters['min_samples_leaf']} and class weight {escape(str(parameters['class_weight']))}. The validation macro F1 was {percent(selected['macro_f1'])}. Imputation and encoding were fitted on training rows.</p>
+<p>This run used {partitions['train']:,} training observations and the frozen partitions of {partitions['validation']:,} validation and {partitions['test']:,} test observations. Scenario families, sessions and exact feature vectors are partition-exclusive. Ignoring confidence, {unseen_overlap['validation']} validation rows and {unseen_overlap['test']} test rows match an earlier partition.</p>
+<p>Validation macro F1 selected {parameters['n_estimators']} trees, depth {escape(str(parameters['max_depth']))}, minimum leaf size {parameters['min_samples_leaf']}, class weight {escape(str(parameters['class_weight']))} and max features {escape(str(parameters.get('max_features', 'sqrt')))}. The validation macro F1 was {percent(selected['macro_f1'])}. Imputation and encoding were fitted on training rows.</p>
 <p>Raw mean confidence was {percent(confidence['mean'])}. Warmed prediction median was {speed['median']:.2f} ms and p95 was {speed['p95']:.2f} ms over {speed['samples']} single rows. Latency includes preprocessing and class probabilities. It excludes file loading and safety screening. Confidence scores are uncalibrated.</p></section>
 <section id="safety"><h2>Proposed offline safety screening</h2>
 <p>The guard flagged {safe['raw_flagged_by_policy']} raw recommendations and {safe['adjusted_flagged_by_policy']} recommendations after adjustment. Reasons were {escape(reasons)}. The adjusted accuracy was {percent(checked['accuracy'])}. The guard shares criteria with the draft labels, so this change in agreement is descriptive.</p>

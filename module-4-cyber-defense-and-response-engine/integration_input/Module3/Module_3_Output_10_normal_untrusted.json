@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS9010",
+  "timestamp": "2026-10-24T10:04:02+05:30",
+  "link_state": "UNTRUSTED",
+  "freshness_state": "STALE",
+  "auth_state": "SUSPICIOUS",
+  "integrity_state": "SUSPICIOUS",
+  "replay_detected": false,
+  "comm_decision": "SECURE_HOLD",
+  "link_evidence": [
+    "Synthetic communication state for normal untrusted"
+  ]
+}

@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS00202",
+  "timestamp": "2026-10-02T10:02:03+05:30",
+  "link_state": "TRUSTED",
+  "freshness_state": "FRESH",
+  "auth_state": "VALID",
+  "integrity_state": "VALID",
+  "replay_detected": false,
+  "comm_decision": "MAINTAIN",
+  "link_evidence": [
+    "Secure communication remains trusted despite RF anomaly"
+  ]
+}

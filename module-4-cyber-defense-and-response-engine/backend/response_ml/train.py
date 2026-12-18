@@ -34,17 +34,21 @@ def training_inputs(cases):
     return feature_matrix([case.row for case in cases]), [case.target for case in cases]
 
 
-def train_model(source: Path, labels: Path, manifest: Path, output: Path, seed: int) -> dict:
+def train_model(
+    source: Path, labels: Path, manifest: Path, output: Path, seed: int,
+    augmentation: tuple[Path, ...] = (),
+) -> dict:
     if output.exists():
         raise FileExistsError(f"Choose a new model output directory: {output}")
-    study = load_study(source, labels, manifest)
+    study = load_study(source, labels, manifest, augmentation)
     train_x, train_y = training_inputs(study.partitions["train"])
     val_x, val_y = training_inputs(study.partitions["validation"])
 
     best_model, best_trial, best_key = None, None, None
     trials = []
     started = perf_counter()
-    for params in ParameterGrid(SEARCH):
+    search = {**SEARCH, "max_features": ["sqrt", 1.0]} if augmentation else SEARCH
+    for params in ParameterGrid(search):
         model = Pipeline([
             ("preprocessing", make_preprocessor()),
             ("classifier", RandomForestClassifier(random_state=seed, n_jobs=1, **params)),
@@ -85,7 +89,7 @@ def train_model(source: Path, labels: Path, manifest: Path, output: Path, seed: 
         },
         "class_mapping": {str(index): action for index, action in enumerate(best_model.classes_)},
         "training": {
-            "seed": seed, "n_jobs": 1, "search": SEARCH, "trials": trials, "selected": best_trial,
+            "seed": seed, "n_jobs": 1, "search": search, "trials": trials, "selected": best_trial,
             "selection": "Validation macro F1, then balanced accuracy, then accuracy, then first trial",
             "fit_partition": "train", "selection_partition": "validation",
             "test_scored_during_selection": False, "selection_seconds": elapsed,
@@ -104,9 +108,10 @@ def main() -> None:
     for name in ("source", "labels", "split", "output-dir"):
         parser.add_argument(f"--{name}", type=Path, required=True)
     parser.add_argument("--seed", type=int, default=42)
+    parser.add_argument("--augmentation", type=Path, action="append", default=[], help="Training-only CSV. Repeat for multiple batches.")
     args = parser.parse_args()
     try:
-        metadata = train_model(args.source, args.labels, args.split, args.output_dir, args.seed)
+        metadata = train_model(args.source, args.labels, args.split, args.output_dir, args.seed, tuple(args.augmentation))
         print(json.dumps(metadata["training"]["selected"], indent=2))
     except (ValueError, OSError, csv.Error) as error:
         parser.exit(1, f"Error: {error}\n")

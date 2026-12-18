@@ -44,3 +44,31 @@ $testTemp = "\\?\" + (Join-Path (Get-Location).Path (".venv/t-" + [guid]::NewGui
 ```
 
 Model integration requires separate approval. Independently label the blind cases, confirm the safety policy and compare against the same independent labels before considering integration. Keep the frozen test results from this run as a record of this particular synthetic experiment.
+
+## Training with additional synthetic examples
+
+The augmented offline run pairs existing RF and communication profiles to cover more combinations of evidence. It adds 16 verified-link observations and 131 security-review observations to the original 560 training rows. Each new evidence pattern is distinct even when threat confidence is ignored. The CSVs keep their labels pending. The trainer applies the existing draft rubric in memory and records the input file hashes.
+
+The original 220 validation rows select the Random Forest settings. On the same 220 synthetic test rows, raw agreement with the draft rubric rose from **89.1% (196/220) to 100% (220/220)**. Macro F1 rose from 85.6% to 100%. On the 71 test rows with evidence patterns absent from training and validation, raw agreement rose from 77.5% to 100%. That subset covers three of the six classes. This is a repeat benchmark with synthetic, rubric-generated labels. Performance on independently labeled real evidence remains unmeasured.
+
+Run from the Module 4 root in PowerShell with the existing local Python environment. Set `$run` to a fresh path for each rerun.
+
+```powershell
+$python = (Resolve-Path .\.venv\python.exe).Path
+$source = ".response-ml/v1.2/synthetic_dataset.csv"
+$labels = ".response-ml/prototype-v1/labeled-v1.2.csv"
+$split = ".response-ml/v1.2/review/split-manifest.csv"
+$run = ".response-ml/prototype-augmented-v1-rerun"
+$env:MPLCONFIGDIR = Join-Path (Get-Location).Path ".venv/rf-plot-cache"
+
+& $python -B -m response_ml augment --source $source --output "$run/verified-link.csv" --batch verified-link --seed 42
+& $python -B -m response_ml augment --source $source --output "$run/security-review.csv" --batch security-review --seed 42
+& $python -B -m response_ml validate "$run/verified-link.csv"
+& $python -B -m response_ml validate "$run/security-review.csv"
+
+$augmentation = @("--augmentation", "$run/verified-link.csv", "--augmentation", "$run/security-review.csv")
+& $python -B -m response_ml.train --source $source --labels $labels --split $split --output-dir "$run/model" --seed 42 @augmentation
+& $python -B -m response_ml.evaluate --source $source --labels $labels --split $split --model-dir "$run/model" --output-dir "$run/evaluation" @augmentation
+```
+
+For the completed run, open `.response-ml/prototype-augmented-v1/evaluation/evaluation-report.html`. The two CSVs and the offline model are under the same run directory. The app uses its separately pinned prototype artifact.

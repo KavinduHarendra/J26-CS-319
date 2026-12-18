@@ -5,10 +5,10 @@ import pytest
 
 from response_ml.dataset import write_csv
 from response_ml.features import FEATURE_COLUMNS
-from response_ml.generate import generate_rows
+from response_ml.generate import AUGMENTATION_BATCHES, generate_augmentation, generate_rows
 from response_ml.label import export_labels
 from response_ml.preprocessing import NUMERIC, feature_matrix, make_preprocessor
-from response_ml.prototype_data import LABEL_COLUMNS, load_study, read_records
+from response_ml.prototype_data import LABEL_COLUMNS, add_training_cases, draft_labels, load_study, read_records
 from response_ml.prototype_metrics import classification_metrics
 from response_ml.prototype_safety import screen_recommendation
 from response_ml.review import SPLIT_COLUMNS
@@ -53,6 +53,34 @@ def test_split_verification_rejects_cross_partition_duplicates(tmp_path, cases):
             writer.writerow((row.observation_id, row.session_id, row.scenario_id, fold))
     with pytest.raises(ValueError, match="exact feature vector overlaps"):
         load_study(original, labels, manifest)
+
+
+def test_augmentation_accepts_new_patterns_and_rejects_confidence_only_variants(tmp_path, cases):
+    paths = []
+    for batch in AUGMENTATION_BATCHES:
+        rows = generate_augmentation(cases, batch, seed=42)
+        assert rows
+        assert all(row.data_source == "SYNTHETIC" and row.label_status == "PENDING" for row in rows)
+        path = tmp_path / f"{batch}.csv"
+        write_csv(path, rows)
+        paths.append(path)
+
+    training = []
+    original = draft_labels(cases)
+    add_training_cases(original, training, tuple(paths))
+    assert training
+    assert any(case.row.classification == "Unknown Anomaly" and case.row.link_state == "DEGRADED" for case in training)
+
+    held_out = cases[0]
+    copy = held_out.model_copy(update={
+        "observation_id": "NEW-OBSERVATION", "session_id": "NEW-SESSION",
+        "scenario_id": "NEW-FAMILY", "raw_record_ref": "new-record",
+        "threat_confidence": 0.01,
+    })
+    duplicate = tmp_path / "duplicate.csv"
+    write_csv(duplicate, [copy])
+    with pytest.raises(ValueError, match="repeats an existing evidence pattern"):
+        add_training_cases(original, [], (duplicate,))
 
 
 def test_preprocessing_uses_the_allowlist_and_train_median(cases):

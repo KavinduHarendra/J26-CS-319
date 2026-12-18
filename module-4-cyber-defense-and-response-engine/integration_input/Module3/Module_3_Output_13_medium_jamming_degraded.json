@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS9013",
+  "timestamp": "2026-10-24T10:10:02+05:30",
+  "link_state": "DEGRADED",
+  "freshness_state": "FRESH",
+  "auth_state": "VALID",
+  "integrity_state": "VALID",
+  "replay_detected": false,
+  "comm_decision": "BACKUP",
+  "link_evidence": [
+    "Synthetic communication state for medium jamming degraded"
+  ]
+}

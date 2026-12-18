@@ -104,6 +104,7 @@ FLAG_NAMES = ("snr", "noise_floor", "packet_rate", "rssi")
 FLAG_COUNTS = {None: (0,), "Low": (1, 2), "Medium": (2, 3), "High": (2, 3, 4)}
 CONFIDENCE_VALUES = (None, *(value / 100 for value in range(60, 99)))
 STRUCTURAL_FEATURES = tuple(name for name in FEATURE_COLUMNS if name != "threat_confidence")
+AUGMENTATION_BATCHES = ("verified-link", "security-review")
 
 
 def feature_signature(row: DatasetRow, columns: tuple[str, ...] = FEATURE_COLUMNS) -> tuple:
@@ -180,5 +181,45 @@ def generate_rows(count: int, seed: int, session_size: int) -> list[DatasetRow]:
                 "scenario_id": family_id,
                 "observed_at_utc": START + timedelta(seconds=session_number * max(60, session_size) + number - first),
                 "raw_record_ref": f"synthetic-v3:{seed}:{session_size}:{number + 1}",
+            }))
+    return rows
+
+
+def generate_augmentation(
+    reference: list[DatasetRow], batch: str, seed: int,
+) -> list[DatasetRow]:
+    """Pair existing RF and communication profiles and keep new evidence patterns."""
+    if batch not in AUGMENTATION_BATCHES:
+        raise ValueError(f"Unknown augmentation batch: {batch}.")
+    rng = Random(seed)
+    seen = {feature_signature(row, STRUCTURAL_FEATURES) for row in reference}
+    rf_profiles = sorted({
+        (family.classification, severity, count)
+        for family in FAMILIES.values()
+        for severity in family.severities
+        for count in FLAG_COUNTS[severity]
+    })
+    rows = []
+    run_id = f"SYN-AUG-{batch.upper()}-{seed}"
+    for index, (profile, (link, freshness, auth, integrity, _)) in enumerate(COMMUNICATION.items()):
+        verified = link in ("TRUSTED", "DEGRADED") and freshness == "FRESH" and auth == integrity == "VALID"
+        if verified != (batch == "verified-link"):
+            continue
+        for offset, (classification, severity, count) in enumerate(rf_profiles):
+            if profile == "gap_dual_failure" and classification != "Normal":
+                continue
+            row = _assessed_candidate(classification, severity, count, profile, rng.choice(CONFIDENCE_VALUES))
+            signature = feature_signature(row, STRUCTURAL_FEATURES)
+            if signature in seen:
+                continue
+            seen.add(signature)
+            number = len(rows) + 1
+            rows.append(row.model_copy(update={
+                "observation_id": f"{run_id}-O{number:04d}",
+                "session_id": f"{run_id}-S{index + 1:03d}",
+                "experiment_id": run_id,
+                "scenario_id": f"augmentation_{profile}",
+                "observed_at_utc": START + timedelta(seconds=index * 60 + offset),
+                "raw_record_ref": f"synthetic-augmentation:{batch}:{seed}:{profile}:{offset}",
             }))
     return rows

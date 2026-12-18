@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS00204",
+  "timestamp": "2026-10-02T10:06:00+05:30",
+  "classification": "Normal",
+  "severity": null,
+  "triggered_rule": null,
+  "abnormal_features": [],
+  "statistical_deviation": {
+    "rssi": 0.4,
+    "snr": -0.2,
+    "noise_floor": 0.2,
+    "packet_rate": 0.1
+  },
+  "evidence": [
+    "No known RF jamming or anomaly condition detected"
+  ]
+}

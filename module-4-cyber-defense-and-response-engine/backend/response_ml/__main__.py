@@ -7,9 +7,9 @@ import json
 from pathlib import Path
 
 from response_ml.collect import export_collection, load_pair
-from response_ml.dataset import DATASET_COLUMNS, validate_csv, write_csv
+from response_ml.dataset import DATASET_COLUMNS, load_csv, validate_csv, write_csv
 from response_ml.features import extract_features
-from response_ml.generate import generate_rows
+from response_ml.generate import AUGMENTATION_BATCHES, generate_augmentation, generate_rows
 from response_ml.review import prepare_review
 from services.evidence_service import assess_evidence
 from services.response_service import select_response
@@ -24,6 +24,12 @@ def build_parser() -> argparse.ArgumentParser:
     generate.add_argument("--count", type=int, default=1000)
     generate.add_argument("--seed", type=int, default=42)
     generate.add_argument("--session-size", type=int, default=10)
+
+    augment = subcommands.add_parser("augment", help="Generate new patterns for offline prototype training.")
+    augment.add_argument("--source", type=Path, required=True)
+    augment.add_argument("--output", type=Path, required=True)
+    augment.add_argument("--batch", choices=AUGMENTATION_BATCHES, required=True)
+    augment.add_argument("--seed", type=int, default=42)
 
     validate = subcommands.add_parser("validate", help="Check schema, review fields, and derived values.")
     validate.add_argument("csv_file", type=Path)
@@ -88,6 +94,12 @@ def main() -> None:
             rows = generate_rows(args.count, args.seed, args.session_size)
             write_csv(args.output, rows)
             print(f"Wrote {len(rows)} SYNTHETIC observations to {args.output}")
+        elif args.command == "augment":
+            rows = generate_augmentation(load_csv(args.source), args.batch, args.seed)
+            if not rows:
+                raise ValueError("The reference dataset already covers all patterns in this batch.")
+            write_csv(args.output, rows)
+            print(f"Wrote {len(rows)} SYNTHETIC training observations to {args.output}")
         elif args.command == "validate":
             print(json.dumps(validate_csv(args.csv_file), indent=2))
         elif args.command == "collect":

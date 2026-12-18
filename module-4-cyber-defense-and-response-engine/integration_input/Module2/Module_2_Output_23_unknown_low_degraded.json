@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS9023",
+  "timestamp": "2026-10-24T10:30:00+05:30",
+  "classification": "Unknown Anomaly",
+  "severity": "Low",
+  "triggered_rule": null,
+  "abnormal_features": [
+    "rssi",
+    "packet_rate"
+  ],
+  "statistical_deviation": {
+    "rssi": 2.9,
+    "snr": -2.1,
+    "noise_floor": 1.7,
+    "packet_rate": -3.2
+  },
+  "evidence": [
+    "Synthetic test: unknown low degraded (not a real RF observation)"
+  ]
+}

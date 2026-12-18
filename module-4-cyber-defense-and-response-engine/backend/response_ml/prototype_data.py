@@ -105,8 +105,10 @@ def label_summary(cases: list[LabeledObservation]) -> dict:
     }
 
 
-def load_study(source: Path, labels: Path, manifest: Path) -> Study:
-    hashes = {name: sha256(path) for name, path in (("source", source), ("labels", labels), ("split_manifest", manifest))}
+def load_study(source: Path, labels: Path, manifest: Path, augmentation: tuple[Path, ...] = ()) -> Study:
+    inputs = {"source": source, "labels": labels, "split_manifest": manifest}
+    inputs.update({f"augmentation_{index}": path for index, path in enumerate(augmentation, start=1)})
+    hashes = {name: sha256(path) for name, path in inputs.items()}
     cases = draft_labels(load_csv(source))
     if read_records(labels, LABEL_COLUMNS) != [labeled_record(case) for case in cases]:
         raise ValueError("The provisional CSV differs from the draft rubric export of the original dataset.")
@@ -140,6 +142,9 @@ def load_study(source: Path, labels: Path, manifest: Path) -> Study:
     if any({case.target for case in part} != set(RESPONSE_CLASSES) for part in partitions.values()):
         raise ValueError("Expected all six provisional response classes in each partition.")
 
+    if augmentation:
+        add_training_cases(cases, partitions["train"], augmentation)
+
     earlier_structures = set()
     structural_overlap = {}
     for name, cases_in_fold in partitions.items():
@@ -147,9 +152,37 @@ def load_study(source: Path, labels: Path, manifest: Path) -> Study:
         structural_overlap[name] = sum(vector in earlier_structures for vector in signatures)
         earlier_structures.update(signatures)
 
-    if any(sha256(path) != hashes[name] for name, path in (("source", source), ("labels", labels), ("split_manifest", manifest))):
+    if any(sha256(path) != hashes[name] for name, path in inputs.items()):
         raise ValueError("Study inputs changed during verification.")
     return Study(partitions, hashes, {
         "exact_cross_partition_feature_vectors": 0, "cross_partition_sessions": 0, "cross_partition_families": 0,
         "rows_matching_an_earlier_partition_without_threat_confidence": structural_overlap,
     })
+
+
+def add_training_cases(
+    original: list[LabeledObservation], training: list[LabeledObservation], paths: tuple[Path, ...],
+) -> None:
+    known_rows = [case.row for case in original]
+    ids = {row.observation_id for row in known_rows}
+    raw_refs = {row.raw_record_ref for row in known_rows}
+    families = {row.scenario_id for row in known_rows}
+    sessions = {row.group for row in known_rows}
+    structures = {feature_signature(row, STRUCTURAL_FEATURES) for row in known_rows}
+    for path in paths:
+        batch = draft_labels(load_csv(path))
+        for case in batch:
+            row = case.row
+            if row.observation_id in ids or row.raw_record_ref in raw_refs:
+                raise ValueError(f"{path.name}: augmentation duplicates an observation ID or raw record reference.")
+            if row.scenario_id in families or row.group in sessions:
+                raise ValueError(f"{path.name}: augmentation reuses a scenario family or session from an earlier dataset.")
+            signature = feature_signature(row, STRUCTURAL_FEATURES)
+            if signature in structures:
+                raise ValueError(f"{path.name}: augmentation repeats an existing evidence pattern.")
+            ids.add(row.observation_id)
+            raw_refs.add(row.raw_record_ref)
+            structures.add(signature)
+        families.update(case.row.scenario_id for case in batch)
+        sessions.update(case.row.group for case in batch)
+        training.extend(batch)
