@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS9009",
+  "timestamp": "2026-10-24T10:02:00+05:30",
+  "classification": "Normal",
+  "severity": null,
+  "triggered_rule": null,
+  "abnormal_features": [],
+  "statistical_deviation": {
+    "rssi": 0.1,
+    "snr": -0.2,
+    "noise_floor": 0.2,
+    "packet_rate": 0.1
+  },
+  "evidence": [
+    "Synthetic test: normal degraded (not a real RF observation)"
+  ]
+}

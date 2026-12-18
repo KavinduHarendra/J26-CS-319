@@ -1,0 +1,15 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS00203",
+  "timestamp": "2026-10-02T10:04:02+05:30",
+  "link_state": "SUSPICIOUS",
+  "freshness_state": "STALE",
+  "auth_state": "SUSPICIOUS",
+  "integrity_state": "VALID",
+  "replay_detected": false,
+  "comm_decision": "BACKUP",
+  "link_evidence": [
+    "Link trust is uncertain",
+    "Authentication indicators require review"
+  ]
+}

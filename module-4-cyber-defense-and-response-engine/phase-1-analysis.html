@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phase 1 · Hybrid response selection</title>
+<style>
+:root { color-scheme: light dark; --page: #f8fafb; --paper: #ffffff; --ink: #17242d; --subtle: #475760; --accent: #145958; --rule: #cdd9dc; --tint: #e6f0ef; }
+@media (prefers-color-scheme: dark) {
+  :root { --page: #141b20; --paper: #1b262d; --ink: #e4edf0; --subtle: #b4c5cd; --accent: #83d5c9; --rule: #44565f; --tint: #233a3b; }
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--page); color: var(--ink); font: 1rem/1.62 system-ui, sans-serif; }
+main { max-width: 65rem; margin: auto; padding: clamp(1rem, 4vw, 3.25rem); }
+h1, h2, h3, p { margin: 0; }
+h1, h2, h3 { line-height: 1.23; }
+h1 { font-size: clamp(1.8rem, 4vw, 2.55rem); letter-spacing: -.025em; }
+h2 { font-size: 1.5rem; margin-bottom: 1.25rem; }
+h3 { font-size: 1.15rem; }
+a { color: var(--accent); text-underline-offset: .19em; }
+p, th, td { overflow-wrap: anywhere; }
+header p { margin-bottom: .5rem; font-size: .9rem; color: var(--subtle); }
+.lead { margin: 1.3rem 0; padding: 1rem 1.15rem; background: var(--tint); border-left: 3px solid var(--accent); font-weight: 600; }
+nav { display: flex; flex-wrap: wrap; gap: .4rem 1.2rem; margin-bottom: 2rem; padding-bottom: 1rem; border-bottom: 1px solid var(--rule); }
+.report-section { scroll-margin: 1rem; }
+.report-section + .report-section { margin-top: 2.6rem; }
+.finding { padding: 0 0 1.2rem; }
+.finding + .finding { padding-top: 1.2rem; border-top: 1px solid var(--rule); }
+.finding p { margin-top: .6rem; }
+.matrix { overflow: auto; margin-top: .75rem; border: 1px solid var(--rule); border-radius: .25rem; }
+table { width: 100%; border-collapse: collapse; background: var(--paper); font-size: .92rem; }
+thead { background: var(--tint); }
+th, td { text-align: left; padding: .55rem .7rem; vertical-align: top; }
+th { font-weight: 600; }
+tbody th { width: 27%; }
+tbody tr + tr { border-top: 1px solid var(--rule); }
+.source { font-size: .81rem; color: var(--subtle); }
+@media (max-width: 34rem) {
+  th, td { padding: .45rem .4rem; }
+  table { font-size: .84rem; }
+}
+@media print { nav { display: none; } body { font-size: .85rem; } main { padding: 0; } tr { break-inside: avoid; } }
+</style>
+</head>
+<body>
+<main>
+<header>
+  <p>J26-CS-319 · Module 4</p>
+  <h1>Phase 1 · Hybrid response selection</h1>
+</header>
+<p class="lead">Add the model after deterministic evidence assessment, at the response-selection step. Keep the current rules as the default and the main research comparator. Use shadow evaluation before asking for permission to let an ML output become the recommendation.</p>
+<nav aria-label="Report sections">
+<a href="#section-1">Current system</a>
+<a href="#section-2">Response rules</a>
+<a href="#section-3">Dataset</a>
+<a href="#section-4">Implementation proposal</a>
+</nav>
+<section class="report-section" id="section-1" aria-labelledby="heading-1">
+  <h2 id="heading-1">Current system</h2>
+  <section class="finding">
+    <h3>Architecture and entry points</h3>
+    <p>FastAPI and Pydantic run the Python backend. The React and TypeScript frontend uses Vite, React Router, Tailwind CSS, and Recharts. Vite forwards /api to port 8000. The PowerShell startup script launches Vite and Uvicorn. SQLite is accessed through Python’s sqlite3.</p>
+    <p>The active UI routes are / for Defense Evaluation, /defense-testing for presets and manual inputs, and /dashboard for stored incidents. Evaluate.tsx serves both evaluation views. Architecture.tsx and Research.tsx exist outside the active route map.</p>
+    <p>POST /api/evaluate accepts EvaluateRequest JSON. POST /api/evaluate-files accepts module2_file and module3_file. The offline process_json_files.py CLI expects two local JSON files at fixed integration_input paths and uses the same pipeline. The actual input folders and upstream exports were absent from this copy.</p>
+    <p>GET /api/evaluate/scenarios and /api/evaluate/scenarios/{scenario_id} serve presets. GET /api/evaluate/escalation/{step} serves three progressive fixtures. GET /api/incidents and /api/evaluate/incidents list records, /api/evaluate/incidents/{incident_id} returns one record, and /api/evaluate/risk-history returns chronological snapshots. /api/evaluate/status and /api/health report status. POST /api/evaluate/reset clears the audit log.</p>
+
+
+    <p class="source"><a href="backend/main.py">backend/main.py · 47–196</a> · <a href="backend/process_json_files.py">backend/process_json_files.py · 13–31</a> · <a href="frontend/src/App.tsx">frontend/src/App.tsx · 1–16</a> · <a href="frontend/src/api.ts">frontend/src/api.ts · 4–63</a></p>
+  </section>
+  <section class="finding">
+    <h3>From upstream records to response</h3>
+
+    <div class="matrix" role="region" aria-label="From upstream records to response table" tabindex="0">
+      <table aria-label="From upstream records to response">
+        <thead><tr><th scope="col">Step</th><th scope="col">Current behavior</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">1. Validate and pair</th><td>EvaluateRequest requires Module 2 classification and explicit Module 3 link, freshness, auth, integrity and replay evidence. For uploads, schema_version can be absent or 1.0. Module 2 needs observation_id and an ISO timestamp. Matching IDs take precedence. Without a Module 3 ID, both timestamps need matching timezone awareness and a maximum five-second difference. Replay must agree with freshness_state. Invalid JSON/form evidence stops before audit. JSON validation failures use FastAPI’s HTTP 422 format. The file handler returns a JSON FAILED payload with source, error_code, message and optional field.</td></tr>
+          <tr><th scope="row">2. Normalize and correlate</th><td>run_pipeline passes typed inputs through three adapters. RF context is optional. correlate() packages source evidence and normalized scores. Its 0.60/0.40 weights and correlated_risk_boost are retained reporting fields. The scorer uses six additive terms.</td></tr>
+          <tr><th scope="row">3. Score, reconcile and assess confidence</th><td>compute_risk() returns the capped score, level and breakdown. detect_conflict() checks inconsistent trusted-link security states, Normal with Suspicious/Untrusted, High Jamming with Trusted, and Normal with replay. assess_confidence() returns LOW on conflict, HIGH in corroborated cases, and MEDIUM for other cases. This is evidence confidence computed before selection.</td></tr>
+          <tr><th scope="row">4. Select and explain</th><td>select_response() chooses the first matching rule, adds conflict and policy coverage notes, and calculates the separate classification-only baseline. build_reasons() describes source evidence, score components, conflict, confidence and recommendation. EvaluateResponse preserves the rationale, normalized context and file-match metadata.</td></tr>
+          <tr><th scope="row">5. Persist and return</th><td>save_incident() writes the decision into SQLite and serializes the entire EvaluateResponse to full_response. Both API paths return the same decision fields. Audit history feeds the display after evaluation.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="source"><a href="backend/models/defense.py">backend/models/defense.py · 21–53, 120–169</a> · <a href="backend/models/module3.py">backend/models/module3.py · 64–69</a> · <a href="backend/services/file_integration_service.py">backend/services/file_integration_service.py · 41–188</a> · <a href="backend/services/pipeline.py">backend/services/pipeline.py · 46–141</a></p>
+  </section>
+  <section class="finding">
+    <h3>Exact deterministic risk scoring</h3>
+    <p>Risk score = min(100, classification + severity + link state + freshness + authentication + integrity), rounded to one decimal on output. The configured points are all whole numbers.</p>
+    <div class="matrix" role="region" aria-label="Exact deterministic risk scoring table" tabindex="0">
+      <table aria-label="Exact deterministic risk scoring">
+        <thead><tr><th scope="col">Term</th><th scope="col">Points or thresholds</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Classification</th><td>Normal 0 · Unknown Anomaly 20 · Jamming 35</td></tr>
+          <tr><th scope="row">Severity</th><td>Absent 0 · Low 10 · Medium 20 · High 30</td></tr>
+          <tr><th scope="row">Link state</th><td>TRUSTED 0 · DEGRADED 15 · SUSPICIOUS 25 · UNTRUSTED 35</td></tr>
+          <tr><th scope="row">Freshness</th><td>FRESH 0 · STALE 10 · REPLAY 25</td></tr>
+          <tr><th scope="row">Authentication / integrity</th><td>Each contributes VALID 0 · SUSPICIOUS 10 · INVALID 25</td></tr>
+          <tr><th scope="row">Risk bands</th><td>LOW 0–24.9 · MEDIUM 25–49.9 · HIGH 50–74.9 · CRITICAL 75–100</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <p>Replay is represented by the freshness term. RF measurements, Module 2 threat confidence, conflict, audit history and correlation reporting add no points. These are the repository’s prototype weights.</p>
+    <p class="source"><a href="backend/config/scoring_weights.py">backend/config/scoring_weights.py · 18–65</a> · <a href="backend/services/risk_service.py">backend/services/risk_service.py · 25–118</a> · <a href="backend/services/correlation_service.py">backend/services/correlation_service.py · 22–109</a></p>
+  </section>
+  <section class="finding">
+    <h3>Database, history and scope</h3>
+    <p>backend/database/incidents.db has one incidents table. incident_id is the primary key (INC-0001–INC-9999). Columns cover the timestamps and IDs, four RF measurements, Module 2 classification/severity/rule/evidence, five security state fields plus comm_decision, risk, confidence, conflict, recommendation, status, reasons and the static baseline. Repeated IDs could overwrite rows because writes use INSERT OR REPLACE and IDs come from a process-local counter.</p>
+    <p>The full_response JSON carries the full risk breakdown, rationale and optional supporting context alongside the database columns. Older snapshots can have different fields. Future ML audit metadata can fit in this JSON while preserving old rows and the existing table.</p>
+    <p>The current repository explicitly removed forecast, trend and response-execution logic. New rows store NULL in the legacy trend column. The risk-history chart and three staged fixtures present observed or scripted changes. A score and risk level exist per observation. A separate priority field, ranked incident queue and forecasting input are absent.</p>
+
+
+    <p class="source"><a href="backend/services/audit_service.py">backend/services/audit_service.py · 22–192</a> · <a href="backend/tests/test_revised_scope.py">backend/tests/test_revised_scope.py · 29–94</a> · <a href="README.md">README.md · 231–264</a></p>
+  </section>
+  <section class="finding">
+    <h3>Validation and repository state</h3>
+    <p>The workspace is untracked under a parent Git repository rooted at Desktop. Phase 1 leaves the project’s application source as found. Establish a scoped way to review diffs before implementation.</p>
+    <p>Verified in this review. All 11 presets produced matching decisions and explanations through both entry functions and persisted matching snapshots in a disposable SQLite database. An observation mismatch created no row. The 85-point case reproduced. This was a targeted backend smoke check. The local stack lacks pytest and httpx, so the full Pytest suite was outside this verification.</p>
+    <p>Frontend lint and production build passed. Vite reported a bundle above its 500 kB warning threshold. A read-only check found 23 rows and zero populated legacy trend values in the current workspace database.</p>
+    <p>Existing Pytest coverage includes risk arithmetic and boundaries, response order, confidence and conflict, file/manual parity, invalid evidence, audit persistence, incident IDs, and removed features. The autouse fixture redirects audit writes to a temporary SQLite path. The eleven presets and three progressive fixtures are simulation inputs and regression expectations.</p>
+
+
+    <p class="source"><a href="backend/tests/conftest.py">backend/tests/conftest.py · 1–18</a> · <a href="backend/tests/test_pp1_stability.py">backend/tests/test_pp1_stability.py · 122–177</a> · <a href="backend/data/evaluate_scenarios.py">backend/data/evaluate_scenarios.py · 17–399</a></p>
+  </section>
+</section>
+<section class="report-section" id="section-2" aria-labelledby="heading-2">
+  <h2 id="heading-2">Response rules</h2>
+  <section class="finding">
+    <h3>First matching rule wins</h3>
+    <p>select_response(ti, sc, risk_score, conflict) tests classification, link_state, risk_min and replay_detected in this order. An unspecified condition accepts any value.</p>
+    <div class="matrix" role="region" aria-label="First matching rule wins table" tabindex="0">
+      <table aria-label="First matching rule wins">
+        <thead><tr><th scope="col">Rule</th><th scope="col">Condition</th><th scope="col">Recommendation</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">R1_REPLAY_SECURE_HOLD</th><td>Any confirmed replay</td><td>SECURE_HOLD</td></tr>
+          <tr><th scope="row">R3_JAMMING_UNTRUSTED</th><td>Jamming and UNTRUSTED</td><td>SECURE_HOLD</td></tr>
+          <tr><th scope="row">R4_JAMMING_DEGRADED</th><td>Jamming and DEGRADED or SUSPICIOUS</td><td>PREPARE_BACKUP_CHANNEL</td></tr>
+          <tr><th scope="row">R5_UNKNOWN_SUSPICIOUS_LINK</th><td>Unknown Anomaly and SUSPICIOUS or UNTRUSTED</td><td>OPERATOR_ESCALATION</td></tr>
+          <tr><th scope="row">R6_NORMAL_UNTRUSTED_CONFLICT</th><td>Normal and UNTRUSTED</td><td>OPERATOR_ESCALATION</td></tr>
+          <tr><th scope="row">R7_JAMMING_TRUSTED_HIGH</th><td>Jamming and TRUSTED with score ≥ 50</td><td>PREPARE_BACKUP_CHANNEL</td></tr>
+          <tr><th scope="row">R8_UNKNOWN_TRUSTED</th><td>Unknown Anomaly and TRUSTED</td><td>INCREASE_MONITORING</td></tr>
+          <tr><th scope="row">R9_MEDIUM_RISK</th><td>Any remaining score ≥ 25, including HIGH or CRITICAL</td><td>CONTINUE_MONITORING</td></tr>
+          <tr><th scope="row">R10_NORMAL_SAFE</th><td>Remaining Normal and TRUSTED</td><td>MONITOR</td></tr>
+          <tr><th scope="row">R11_DEFAULT</th><td>All remaining valid cases</td><td>CONTINUE_MONITORING</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="source"><a href="backend/config/response_rules.py">backend/config/response_rules.py · 25–170</a> · <a href="backend/services/response_service.py">backend/services/response_service.py · 16–63</a></p>
+  </section>
+  <section class="finding">
+    <h3>Exact output vocabulary and comparators</h3>
+    <p>The six recommendations emitted by active rules are MONITOR, CONTINUE_MONITORING, INCREASE_MONITORING, PREPARE_BACKUP_CHANNEL, OPERATOR_ESCALATION and SECURE_HOLD. SWITCH_TO_BACKUP appears in the documented vocabulary and comparison ordering only. RECOMMENDED is the response status.</p>
+    <p>The API field baseline_response comes from BASELINE_RULES. It maps Normal to MONITOR, Unknown Anomaly to INCREASE_MONITORING and Jamming to PREPARE_BACKUP_CHANNEL. The stronger comparator is the current context-aware recommended_response. Keep both for the study, alongside the requested Decision Tree and Random Forest.</p>
+    <p>compare_baseline() uses a fixed severity-like ordering to return SAME, PROPOSED_MORE_CAUTIOUS or PROPOSED_LESS_AGGRESSIVE. It returns SAME for unknown strings. Treat this comparison as descriptive and preserve its legacy meaning. A new taxonomy would need explicit mappings and tests.</p>
+    <p>Module 3 comm_decision independently allows MAINTAIN, SWITCH, BACKUP and SECURE_HOLD. The SECURE_HOLD spelling overlaps with Module 4’s recommendation. Keep Module 3’s field and the rule baseline in their current roles. For ML, review an initial candidate set of monitoring and operator-escalation recommendations and approve a mapping for any other cases before labeling.</p>
+
+
+    <p class="source"><a href="backend/config/response_rules.py">backend/config/response_rules.py · 12–19, 176–192</a> · <a href="backend/services/response_service.py">backend/services/response_service.py · 59–88</a> · <a href="backend/models/module3.py">backend/models/module3.py · 11–15</a></p>
+  </section>
+  <section class="finding">
+    <h3>Policy gap to resolve before accepting ML recommendations</h3>
+    <p>Normal RF plus SUSPICIOUS link, STALE freshness, INVALID auth, INVALID integrity and no replay scores 85. R9 produces CONTINUE_MONITORING. The rationale says policy coverage review is required. Conflict lowers evidence confidence and explains the gap, but it does not replace the selected response.</p>
+    <p>Retain this behavior in RULE_BASED for a fair comparator. Before enabling MACHINE_LEARNING, obtain approval for explicit review and fallback outcomes for replay, auth/integrity failures, stale evidence, conflicts and high-risk monitoring gaps. A missing artifact or low model score must route to that approved policy. Keep ML confined to recommendations for human review.</p>
+
+
+    <p class="source"><a href="backend/services/response_service.py">backend/services/response_service.py · 31–57</a> · <a href="backend/tests/test_pp1_stability.py">backend/tests/test_pp1_stability.py · 122–147</a></p>
+  </section>
+</section>
+<section class="report-section" id="section-3" aria-labelledby="heading-3">
+  <h2 id="heading-3">Dataset</h2>
+  <section class="finding">
+    <h3>Proposed version 1 features</h3>
+    <p>A feature is a value available to the model before it chooses a response. Use one row per accepted evaluation and calculate derived fields through the current pipeline code.</p>
+    <div class="matrix" role="region" aria-label="Proposed version 1 features table" tabindex="0">
+      <table aria-label="Proposed version 1 features">
+        <thead><tr><th scope="col">CSV column and source</th><th scope="col">Type, allowed values or range</th><th scope="col">Missing-value handling</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">classification · Module 2</th><td>Category. Normal, Jamming, Unknown Anomaly</td><td>Required. Reject absent or unsupported values.</td></tr>
+          <tr><th scope="row">severity · Module 2</th><td>Category. Low, Medium, High</td><td>Nullable. Encode missing explicitly.</td></tr>
+          <tr><th scope="row">threat_confidence · Module 2</th><td>Optional finite float, 0–1, unitless</td><td>Preserve missingness. Inspect coverage and meaning with Module 2 before using.</td></tr>
+          <tr><th scope="row">triggered_rule_present · Module 2</th><td>Derived boolean from the optional triggered_rule</td><td>False when no rule was supplied. Keep raw IDs as evidence.</td></tr>
+          <tr><th scope="row">abnormal_feature_count · Module 2</th><td>Derived integer ≥ 0 from len(abnormal_features)</td><td>The schema defaults to an empty list. Confirm reporting completeness before using in training.</td></tr>
+          <tr><th scope="row">link_state · Module 3</th><td>Category. TRUSTED, DEGRADED, SUSPICIOUS, UNTRUSTED</td><td>Required. Reject missing/unsupported evidence.</td></tr>
+          <tr><th scope="row">freshness_state · Module 3</th><td>Category. FRESH, STALE, REPLAY</td><td>Required. Keep STALE and REPLAY explicit.</td></tr>
+          <tr><th scope="row">auth_state / integrity_state · Module 3</th><td>Two categories. Each VALID, SUSPICIOUS, INVALID</td><td>Both required. Reject missing/unsupported evidence.</td></tr>
+          <tr><th scope="row">replay_detected · Module 3</th><td>Boolean, true only when freshness_state is REPLAY</td><td>Required. Reject contradictions.</td></tr>
+          <tr><th scope="row">comm_decision · Module 3</th><td>Category. MAINTAIN, SWITCH, BACKUP, SECURE_HOLD</td><td>Nullable. Encode as missing when absent.</td></tr>
+          <tr><th scope="row">risk_score / risk_level · Module 4</th><td>Finite decimal in 0–100 points. Category LOW, MEDIUM, HIGH, CRITICAL</td><td>Required derived values. Compute using current scoring. Test score-only vs score-plus-evidence before adding redundant fields.</td></tr>
+          <tr><th scope="row">evidence_conflict · Module 4</th><td>Boolean from detect_conflict()</td><td>Derive from the same normalized record.</td></tr>
+          <tr><th scope="row">decision_confidence · Module 4</th><td>Category. HIGH, MEDIUM, LOW from assess_confidence()</td><td>Required derived value. Preserve separately from model prediction score.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <p class="source"><a href="backend/models/module2.py">backend/models/module2.py · 12–62</a> · <a href="backend/models/module3.py">backend/models/module3.py · 11–69</a> · <a href="backend/models/defense.py">backend/models/defense.py · 56–119</a> · <a href="backend/services/pipeline.py">backend/services/pipeline.py · 58–87</a></p>
+  </section>
+  <section class="finding">
+    <h3>Other available inputs and current gaps</h3>
+    <p>Optional evidence for later feature studies includes triggered_rule, abnormal_features, evidence and link_evidence lists, four Module 2 statistical_deviation values (rssi, snr, noise_floor, packet_rate), and Module 1 RF context. RFContext carries rssi in dBm, snr in dB, noise_floor in dBm, nonnegative packet_rate, positive frequency/bandwidth in MHz, packet loss 0–100%, nonnegative latency in ms, and optional interference_level, channel_condition and distance_m. Uploads forward only the first eight numeric RF fields. Preserve the original evidence and record statistical deviations and physical measurements in distinct fields.</p>
+    <p>Correlation provides source normalized scores and an alignment indicator. RiskBreakdown provides six point contributions, raw total and capped score. These can be evaluated later as derived numeric features. Exclude fixed weights, free-text evidence, explanations, identifiers, filenames, baseline recommendations, future observations and outcome data from inputs. Check the incremental value of redundant risk-derived fields.</p>
+    <p>No live pre-decision forecast, dedicated incident priority, anomaly-score scalar, persistence, duration, cohort-linked recent incident count, link-health scalar or reason code was found. Study historical features only after separately approving their scope and establishing consistent session IDs and causal time ordering. Match time and Module 3 message freshness describe different properties. Agree a maximum observation age separately before accepting live ML recommendations.</p>
+
+
+    <p class="source"><a href="backend/models/module1.py">backend/models/module1.py · 12–37</a> · <a href="backend/models/module2.py">backend/models/module2.py · 16–62</a> · <a href="backend/models/defense.py">backend/models/defense.py · 64–102</a> · <a href="backend/services/file_integration_service.py">backend/services/file_integration_service.py · 110–187</a></p>
+  </section>
+  <section class="finding">
+    <h3>Proposed target, metadata and reviewer fields</h3>
+
+    <div class="matrix" role="region" aria-label="Proposed target, metadata and reviewer fields table" tabindex="0">
+      <table aria-label="Proposed target, metadata and reviewer fields">
+        <thead><tr><th scope="col">Role</th><th scope="col">Columns and validation</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Target</th><td>validated_response, nullable until approved. Use a versioned allowlist after the Module 4 action vocabulary is reviewed. Only approved independent labels qualify for final supervised experiments.</td></tr>
+          <tr><th scope="row">Provenance</th><td>dataset_version, policy_version, observation_id, incident_id, session_id, experiment_id, scenario_id, observed_at_utc, data_source and raw_record_ref. Use unique observation keys within sessions, UTC timestamps with offsets, and SYNTHETIC, CONTROLLED_EXPERIMENT or REAL_TESTBED source values. Require a group ID for every split-eligible row.</td></tr>
+          <tr><th scope="row">Rule suggestions and review</th><td>rule_based_response stores the current contextual rule output. baseline_response keeps today’s classification-only meaning. suggested_response, label_source, label_status, reviewer_notes and acceptable_responses support adjudication. Proposed label sources MANUAL, SUPERVISOR, EXPERT, EXPERIMENT or RULE_SUGGESTED. Proposed statuses PENDING, APPROVED, DISPUTED or UNCERTAIN.</td></tr>
+          <tr><th scope="row">Outcomes</th><td>Store controlled experiment outcomes alongside raw evidence with observation/session keys and recorded-at times. Use later outcomes for adjudication only. Keep them outside live feature extraction and preprocessing.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+
+  </section>
+  <section class="finding">
+    <h3>Collection and labeling workflow</h3>
+    <p>Synthetic. Generate 500–1,000 configurable, seeded observations from the existing Pydantic schemas and vetted fixture families, using the real scorer and conflict logic. Track generator seed, family, and session. Keep malformed or missing security states in rejection/safety fixtures outside classifier training. Synthetic outcomes and rule-suggested labels support integration and rule-imitation checks.</p>
+    <p>Controlled experiments and real testbed. Ask Module 2 and Module 3 teammates for agreed versioned JSON pairs, shared observation/session/experiment IDs, timestamps with timezones, and a manifest of evidence and study conditions. Record original files securely, ingest read-only through the existing normalizer, capture rejection reasons, and export a feature table plus an access-controlled evidence manifest. Capture real observations only from authorized, isolated experiments or approved testbed exports.</p>
+    <p>Independent labels. Have a teammate or supervisor pick a primary action using a versioned rubric and record any acceptable alternatives. Present evidence and permitted outcomes first. Keep the contextual rule suggestion available separately after the first review to reduce anchoring. Track reviewer disagreements, adjudicate them, and exclude pending or disputed rows from supervised evaluation. Hold independent testbed sessions apart when sufficient data exists.</p>
+    <p>Keep complete incidents, sessions and experiments in one split. Start near 70/15/15 where group and class coverage permit. Group repeats from the same fixture family when measuring generalization. Fit encoders, imputers and the model on training groups, select settings and calibrate on validation groups, and use the held-out test once for the reported comparison.</p>
+
+
+
+  </section>
+</section>
+<section class="report-section" id="section-4" aria-labelledby="heading-4">
+  <h2 id="heading-4">Implementation proposal</h2>
+  <section class="finding">
+    <h3>Approval gates and phases</h3>
+
+    <div class="matrix" role="region" aria-label="Approval gates and phases table" tabindex="0">
+      <table aria-label="Approval gates and phases">
+        <thead><tr><th scope="col">Phase</th><th scope="col">Deliverable and check</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">2–3 · Contract and scope</th><td>Approve a high-level label vocabulary, baseline mapping, evidence-age policy, required review cases and fail-safe response. Insert the selector after current risk, conflict and confidence. Define server-side RULE_BASED, SHADOW and MACHINE_LEARNING settings. RULE_BASED remains the default.</td></tr>
+          <tr><th scope="row">4–6 · Dataset and labeling</th><td>Define the versioned dictionary, schema validator and clearly labeled example CSV. Build a seeded generator and paired-JSON collector. Document independent labeling, alternative actions and provenance. Verify feature extraction is identical across file/manual paths.</td></tr>
+          <tr><th scope="row">7–10 · Training</th><td>Create separate local research dependencies. Use a Scikit-learn Pipeline and ColumnTransformer with one-hot categories and explicit missing-value behavior. Start with a small Decision Tree and a Random Forest. Use grouped validation, class balancing if supported, saved split membership, and a versioned Joblib artifact with training metadata.</td></tr>
+          <tr><th scope="row">11–12 · Evaluation</th><td>Compare classification-only rules, contextual rules, Decision Tree and Random Forest on the same reviewed groups. Report raw predictions and safety-filtered decisions independently. Save metrics, confusion matrix, per-class results, split/class distributions, latency, feature importance and calibration plots. Hold back performance claims until independent evidence exists.</td></tr>
+          <tr><th scope="row">13–15 · Eligibility and explanations</th><td>Load only locally trained, trusted and version-matched artifacts. Validate categories and mandatory evidence before accepting a response. Gate eligibility on approved policy and validation-derived thresholds. Separate deterministic score explanations from real model contributions and policy fallback reasons. Evaluate SHAP or a justified tree explanation with feature names aligned after encoding.</td></tr>
+          <tr><th scope="row">16–18 · Application integration</th><td>Load the artifact once, optionally run SHADOW against the unchanged rule decision, and make ML acceptance opt-in after validation. Keep recommended_response as the final authorized recommendation. Add optional method, model version, raw score, candidate, validation outcome, fallback reason and latency to a versioned audit object. Surface it in existing result and incident views.</td></tr>
+          <tr><th scope="row">19–20 · Regressions and research handoff</th><td>Pin current API and risk behavior, verify both entry paths and old audit JSON, test absent/corrupt artifacts and rejected inputs, verify frontend build and lint, and run the end-to-end workflow with approved data. Record configuration, dataset/model hashes, seed, commands and actual measured results.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+
+  </section>
+  <section class="finding">
+    <h3>Evaluation and deployment conditions</h3>
+    <p>Report accuracy, balanced accuracy, per-class precision/recall/F1, macro F1 and weighted F1, plus class counts. For false-alert rate use eligible non-alert incidents as the denominator. For missed critical responses use independently labeled critical incidents. For unsafe recommendations use an independently reviewed allowed-response policy and say which evaluated decisions are counted. Report review and coverage rates over eligible inputs and show rejected-input counts separately.</p>
+    <p>Measure model inference and end-to-end latency separately with a monotonic clock. Report sample count, mean, median and a high percentile. Measure uncertainty at the session level when the sample supports it. Use validation evidence to choose any threshold. A Random Forest probability is a model score until calibration is demonstrated.</p>
+    <p>Share the same mandatory safety checks for like-for-like safety-filtered comparisons, while preserving and reporting each baseline’s raw output. Keep models local, use approved dataset versions, and enable ML acceptance only after policy sign-off and held-out verification.</p>
+
+
+
+  </section>
+  <section class="finding">
+    <h3>Proposed file changes after approval</h3>
+
+    <div class="matrix" role="region" aria-label="Proposed file changes after approval table" tabindex="0">
+      <table aria-label="Proposed file changes after approval">
+        <thead><tr><th scope="col">Change</th><th scope="col">Exact proposed files and reason</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">New · Backend ML modules</th><td>backend/response_ml/__init__.py, features.py, dataset.py, collect.py, generate.py, train.py, evaluate.py, predict.py, policy.py and explain.py. Use one reusable feature builder for collection and live prediction. Give predict.py the standalone and integrated entry points.</td></tr>
+          <tr><th scope="row">New · Dependencies and research docs</th><td>backend/requirements-ml.txt for local ML packages. docs/response-ml/data-dictionary.md, labeling-guide.md and example-synthetic.csv for versioned fields, reviewer steps and a small illustrative dataset. ML artifacts, datasets and evaluation output are generated per run in an explicitly ignored research output directory.</td></tr>
+          <tr><th scope="row">Modify · Backend orchestration and contract</th><td>backend/services/pipeline.py at selection step, backend/main.py to initialize configuration and the model, and backend/models/defense.py for optional response-selection metadata. Add tests around the current reason flow before deciding if backend/services/explanation_service.py needs edits. Exclude absent model metadata in rule mode without dropping existing null-valued fields.</td></tr>
+          <tr><th scope="row">Modify · Frontend and run documentation</th><td>frontend/src/types.ts, frontend/src/pages/Evaluate.tsx, frontend/src/pages/Dashboard.tsx, README.md and .gitignore. Reuse Evaluate and Dashboard layout. Read old full_response snapshots defensively. README will show PowerShell setup, generation, validation, training, evaluating, standalone inference and startup commands, with expected output and troubleshooting.</td></tr>
+          <tr><th scope="row">New · Tests</th><td>backend/tests/test_ml_dataset.py, test_ml_model.py and test_ml_integration.py for schema/group checks, deterministic training artifact behavior, and both API paths and safety fallbacks with the existing disposable SQLite fixture.</td></tr>
+          <tr><th scope="row">Reuse · No planned changes</th><td>backend/config/scoring_weights.py, backend/services/risk_service.py, backend/config/response_rules.py, backend/services/response_service.py, backend/services/file_integration_service.py, backend/adapters/ and the SQLite table. Use full_response for the initial optional audit extension. This avoids a migration unless a future query requirement justifies one.</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+
+  </section>
+  <section class="finding">
+    <h3>Open decisions before implementation</h3>
+    <p>Approve the target label set and how current backup/hold recommendations should be handled by the ML branch. Agree who reviews labels, which alternatives count as acceptable, and how to handle critical monitoring gaps and stale/invalid evidence. Decide whether forecasting is a separate research change. It is outside this proposed response-only scope.</p>
+    <p>Obtain representative Module 2/3 JSON pairs, a provenance manifest, the available independent session count and the label reviewer. The repository provides local interfaces and mock inputs. Live upstream or flight integration, and availability of independently validated outcomes, remain unverified.</p>
+    <p>The API validates submitted Module 3 states, uses permissive CORS and has no application-level client authentication. Keep collection local, protect raw evidence, and agree access and export rules before exposing endpoints or real records. Reserve audit reset for explicit demo resets because it deletes incident rows.</p>
+
+
+    <p class="source"><a href="backend/main.py">backend/main.py · 24–29, 175–182</a> · <a href="PROJECT_PROGRESS.md">PROJECT_PROGRESS.md · 183–199</a></p>
+  </section>
+</section>
+</main>
+</body>
+</html>

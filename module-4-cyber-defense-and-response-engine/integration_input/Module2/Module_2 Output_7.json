@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS00205",
+  "timestamp": "2026-10-02T10:08:00+05:30",
+  "classification": "Jamming",
+  "severity": "Medium",
+  "triggered_rule": "J02",
+  "abnormal_features": [
+    "snr",
+    "noise_floor"
+  ],
+  "statistical_deviation": {
+    "rssi": -0.8,
+    "snr": -4.1,
+    "noise_floor": 3.9,
+    "packet_rate": -1.8
+  },
+  "evidence": [
+    "Moderate SNR reduction with sustained noise-floor elevation"
+  ]
+}

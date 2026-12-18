@@ -1,0 +1,14 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS00205",
+  "timestamp": "2026-10-02T10:08:02+05:30",
+  "link_state": "DEGRADED",
+  "freshness_state": "FRESH",
+  "auth_state": "VALID",
+  "integrity_state": "VALID",
+  "replay_detected": false,
+  "comm_decision": "BACKUP",
+  "link_evidence": [
+    "Packet delivery degraded while authentication remains valid"
+  ]
+}

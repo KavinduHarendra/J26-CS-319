@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS00123",
+  "timestamp": "2026-10-02T09:40:00+05:30",
+  "classification": "Jamming",
+  "severity": "High",
+  "triggered_rule": "J01",
+  "abnormal_features": [],
+  "statistical_deviation": {
+    "rssi": -1.2,
+    "snr": -6.8,
+    "noise_floor": 5.1,
+    "packet_rate": -0.4
+  },
+  "evidence": [
+    "Significant SNR drop combined with noise floor increase"
+  ]
+}

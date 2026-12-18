@@ -1,0 +1,21 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS00202",
+  "timestamp": "2026-10-02T10:02:00+05:30",
+  "classification": "Unknown Anomaly",
+  "severity": "Medium",
+  "triggered_rule": null,
+  "abnormal_features": [
+    "packet_rate",
+    "rssi"
+  ],
+  "statistical_deviation": {
+    "rssi": 3.2,
+    "snr": 1.1,
+    "noise_floor": 0.8,
+    "packet_rate": -3.7
+  },
+  "evidence": [
+    "RF behavior deviates from baseline but no known jamming rule matched"
+  ]
+}

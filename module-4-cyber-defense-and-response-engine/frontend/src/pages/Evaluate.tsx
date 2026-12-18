@@ -161,6 +161,91 @@ function HistoryChart({ history }: { history: { incident_id: string; risk_score:
   )
 }
 
+const responseSourceLabels = new Map([
+  ['RULE_BASED', 'Rule-based'],
+  ['MACHINE_LEARNING', 'Random Forest'],
+  ['SAFETY_POLICY', 'Safety policy'],
+  ['SCREENED_RULE_FALLBACK', 'Fallback — rule-based recommendation checked by safety policy'],
+  ['SAFETY_POLICY_FALLBACK', 'Fallback — safety policy'],
+  ['EVIDENCE_FALLBACK', 'Fallback — limited evidence'],
+])
+
+const selectionReasonLabels = new Map([
+  ['BELOW_EXPERIMENTAL_THRESHOLD', 'The model score was below the configured cutoff.'],
+  ['MODEL_MISSING', 'The model file was unavailable.'],
+  ['MODEL_LOAD_FAILED', 'The backend could not load the model.'],
+  ['DEPENDENCY_UNAVAILABLE', 'A library needed by the model was unavailable.'],
+  ['INVALID_MODEL_FEATURES', 'The model could not use the input evidence.'],
+  ['PREDICTION_FAILED', 'The model could not produce a prediction.'],
+  ['CONFIRMED_REPLAY', 'The communication evidence confirmed a replay.'],
+  ['R01_CONFIRMED_REPLAY', 'The communication evidence confirmed a replay.'],
+  ['CORROBORATED_SECURITY_FAILURE', 'Multiple checks confirmed a communication security failure.'],
+  ['R02_CORROBORATED_SECURITY_FAILURE', 'Multiple checks confirmed a communication security failure.'],
+  ['SECURITY_OR_EVIDENCE_REVIEW', 'The evidence requires operator review.'],
+  ['INSUFFICIENT_MODEL_EVIDENCE', 'There was insufficient evidence for the model.'],
+  ['CRITICAL_MONITORING', 'The risk was critical and required more than monitoring.'],
+  ['UNSUPPORTED_CLASS', 'The response was outside the supported set.'],
+  ['UNSUPPORTED_HOLD_OR_BACKUP', 'The evidence did not support a hold or backup recommendation.'],
+])
+
+function nonEmptyText(value: unknown) {
+  return typeof value === 'string' ? value.trim() || undefined : undefined
+}
+
+function selectionReason(value: unknown) {
+  const code = nonEmptyText(value)
+  if (code) return selectionReasonLabels.get(code) ?? code.replaceAll('_', ' ')
+}
+
+function RandomForestPrediction({ selection }: { selection: EvaluateResponse['response_selection'] }) {
+  if (!selection || typeof selection !== 'object' || Array.isArray(selection)) {
+    return <p className="text-sm text-gray-400">No ML prediction details were returned for this evaluation.</p>
+  }
+
+  const status = selection.ml_status === 'SUCCEEDED' ? 'Succeeded'
+    : selection.ml_status === 'FAILED' ? 'Failed' : 'Unavailable'
+  const prediction = nonEmptyText(selection.ml_raw_response)?.replaceAll('_', ' ')
+  const score = selection.ml_prediction_confidence
+  const confidence = typeof score === 'number' && Number.isFinite(score) && score >= 0 && score <= 1
+    ? `${(score * 100).toFixed(1).replace(/\.0$/, '')}%` : 'Unavailable'
+  const modelVersion = nonEmptyText(selection.ml_model_version)
+  const source = selection.response_source
+  const sourceLabel = source ? responseSourceLabels.get(source) : undefined
+  const predictionError = status === 'Failed' ? selectionReason(selection.ml_error_code) : undefined
+  const usedFallback = selection.fallback_used === true || source === 'SCREENED_RULE_FALLBACK'
+    || source === 'SAFETY_POLICY_FALLBACK' || source === 'EVIDENCE_FALLBACK'
+  const fallbackReason = selectionReason(selection.fallback_reason)
+  const safetyReason = selectionReason(selection.safety_override_reason)
+  const showPredictionError = predictionError && (!usedFallback || predictionError !== fallbackReason)
+
+  return (
+    <Panel title="Random Forest Prediction">
+      {selection.configured_mode === 'SHADOW' && (
+        <p className="mb-2 text-xs text-gray-400">Shadow mode compares the model prediction with the rule-based recommendation.</p>
+      )}
+      <StatRow label="ML predicted response" value={<span className="ml-3 block text-right wrap-anywhere">{prediction ?? 'Unavailable'}</span>} />
+      <StatRow label="ML prediction confidence" value={confidence} />
+      <StatRow label="Model version" value={<span className="ml-3 block text-right wrap-anywhere">{modelVersion ?? 'Unavailable'}</span>} />
+      <StatRow label="Prediction status" value={status} />
+      <StatRow label="Final recommendation source" value={<span className="ml-3 block text-right">{sourceLabel ?? 'Unavailable'}</span>} />
+      <p className="mt-2 text-xs text-gray-400">
+        ML prediction confidence is an uncalibrated model score. Decision Confidence describes the evidence used for this evaluation.
+      </p>
+      {showPredictionError && <p className="mt-2 text-xs text-amber-300 wrap-anywhere">{predictionError}</p>}
+      {usedFallback && (
+        <p className="mt-2 text-xs text-amber-300 wrap-anywhere">
+          <strong>Fallback used.</strong> {fallbackReason ?? 'Reason unavailable.'}
+        </p>
+      )}
+      {(selection.safety_override === true || source === 'SAFETY_POLICY' || source === 'SAFETY_POLICY_FALLBACK') && (
+        <p className="mt-2 text-xs text-amber-300 wrap-anywhere">
+          <strong>Safety intervention.</strong> {safetyReason ?? 'Reason unavailable.'}
+        </p>
+      )}
+    </Panel>
+  )
+}
+
 // ─── Main Evaluate Page ───────────────────────────────────────────────────────
 
 export default function Evaluate({ mode = 'files' }: { mode?: 'files' | 'testing' }) {
@@ -345,6 +430,9 @@ export default function Evaluate({ mode = 'files' }: { mode?: 'files' | 'testing
     }))
     setResult(null)
   }
+
+  const contextualRuleResponse = nonEmptyText(result?.response_selection?.rule_based_response)
+    ?? (result?.response_selection ? 'Unavailable' : result?.recommended_response)
 
   return (
     <div className="space-y-6">
@@ -779,6 +867,8 @@ export default function Evaluate({ mode = 'files' }: { mode?: 'files' | 'testing
             <p className="text-[11px] opacity-60 mt-2 max-w-xl mx-auto">{result.response_rationale}</p>
           </div>
 
+          <RandomForestPrediction selection={result.response_selection} />
+
           {/* ── Explainability Panel ── */}
           <Panel title="WHY THIS DECISION? — Explainable Decision Engine">
             <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -793,7 +883,9 @@ export default function Evaluate({ mode = 'files' }: { mode?: 'files' | 'testing
                 <div className="mt-4 p-3 rounded bg-gray-800/50 border border-gray-700">
                   <p className="text-[10px] text-gray-500 mb-1">BASELINE COMPARISON</p>
                   <p className="text-xs text-gray-300">Baseline (no context): <strong>{result.baseline_response.replace(/_/g, ' ')}</strong></p>
-                  <p className="text-xs text-gray-300">Proposed (Module 4): <strong>{result.recommended_response.replace(/_/g, ' ')}</strong></p>
+                  <p className="text-xs text-gray-300">
+                    Contextual rule response: <strong>{contextualRuleResponse?.replaceAll('_', ' ')}</strong>
+                  </p>
                   <p className={`text-[11px] mt-1 ${result.baseline_vs_proposed !== 'SAME' ? 'text-cyan-400' : 'text-gray-500'}`}>
                     {result.baseline_vs_proposed.replace(/_/g, ' ')}
                   </p>

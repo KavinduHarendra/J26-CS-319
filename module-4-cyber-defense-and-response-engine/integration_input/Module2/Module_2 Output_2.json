@@ -1,0 +1,18 @@
+{
+  "schema_version": "1.0",
+  "observation_id": "OBS00124",
+  "timestamp": "2026-10-02T09:45:00+05:30",
+  "classification": "Normal",
+  "severity": null,
+  "triggered_rule": null,
+  "abnormal_features": [],
+  "statistical_deviation": {
+    "rssi": 0.2,
+    "snr": -0.1,
+    "noise_floor": 0.3,
+    "packet_rate": 0.4
+  },
+  "evidence": [
+    "No jamming rule triggered; RF measurements remain within expected baseline deviation"
+  ]
+}
